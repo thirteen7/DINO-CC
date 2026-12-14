@@ -5,6 +5,8 @@ import random
 import re
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
 DATASETS = ('levir', 'dubai', 'whu')
 
@@ -74,6 +76,26 @@ def load_split(dataset: str, split: str) -> list:
 
 def load_vocab(dataset: str) -> dict:
     return read_json(ROOT / 'data' / dataset / 'vocab.json')
+
+
+def validate_pool(pool: dict, rows: list, dataset: str, split: str, *, post_rl: bool = False) -> None:
+    """Check the ordered image manifest before associating captions with visual features."""
+    if pool.get('dataset', dataset) != dataset or pool.get('split', split) != split:
+        raise ValueError(f'Candidate pool does not belong to {dataset}/{split}')
+    if pool.get('names') != [row['name'] for row in rows]:
+        raise ValueError(f'Candidate names or order differ from {dataset}/{split}')
+    candidates = pool['candidates']
+    if len(candidates) != len(rows) or any(
+        not isinstance(group, list) or len(group) != 15 or not all(isinstance(c, str) for c in group)
+        for group in candidates
+    ):
+        raise ValueError('Expected 15 captions per image pair')
+    if post_rl and (pool.get('beam_only') or
+                    ('greedy' in pool and pool['greedy'] != [group[-1] for group in candidates])):
+        raise ValueError('Regenerate the post-RL pool with native greedy in slot 15 (omit --beam-only)')
+    scores = np.asarray(pool['logps'], dtype=np.float64)
+    if scores.shape != (len(rows), 15) or not np.isfinite(scores).all():
+        raise ValueError('Expected 15 finite log-probabilities per image pair')
 
 
 def is_unchanged_caption(dataset: str, text: str, templates: set) -> bool:

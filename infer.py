@@ -16,13 +16,23 @@ import time
 import numpy as np
 import torch
 
-from src.captioner import extract_visual_features, generate_candidate_pool, load_captioner
+from src.captioner import extract_visual_features, generate_candidate_pool, load_captioner, load_visual_features
 from src.clip_text import encode_texts, load_clip_text_encoder
-from src.datasets import DATASETS, ROOT, load_config, load_split, load_vocab, read_json, write_json
+from src.datasets import DATASETS, ROOT, load_config, load_split, load_vocab, read_json, validate_pool, write_json
 from src.dino_backbone import extract_dino_features
 from src.evaluation import compute_metrics, rerank_select
 from src.train_verifier import score_pool
-from src.verifier import load_verifier
+from src.verifier import load_verifier_checkpoint
+
+
+def rerank_weights(metadata: dict, dataset: str, alpha=None, gamma=None):
+    if metadata.get('dataset', dataset) != dataset:
+        raise ValueError('Verifier checkpoint dataset does not match the requested dataset')
+    alpha = metadata.get('alpha') if alpha is None else alpha
+    gamma = metadata.get('gamma') if gamma is None else gamma
+    if alpha is None or gamma is None:
+        raise ValueError('Missing validation weights. Pass --alpha and --gamma from val_selection_receipt.json.')
+    return float(alpha), float(gamma)
 
 
 def replay_dataset(dataset: str, full: bool = False, output_dir: Path = None) -> dict:
@@ -31,6 +41,7 @@ def replay_dataset(dataset: str, full: bool = False, output_dir: Path = None) ->
     templates = set(cfg['no_change_templates'])
     test_rows = load_split(dataset, 'test')
     pool = read_json(ROOT / 'data' / dataset / 'paper_test_candidates.json')
+    validate_pool(pool, test_rows, dataset, 'test', post_rl=True)
     scores = np.load(ROOT / 'data' / dataset / 'paper_test_scores.npy')
 
     alpha = float(cfg['paper_endpoint']['alpha'])
@@ -81,7 +92,9 @@ def main():
     p_dino.add_argument('--batch-size', type=int, default=32)
     p_dino.add_argument('--output', type=Path, required=True)
 
-    p_beam = sub.add_parser('beam', help='Generate Beam-15 + Greedy candidates with RSCaMa generator')
+    p_beam = sub.add_parser('beam', help='Generate top 14 beams and native greedy, or all 15 beams for CE')
+    p_beam.add_argument('--beam-only', action='store_true', help='Keep all 15 beam slots for Stage 1 CE pools')
+    p_beam.add_argument('--save-features', type=Path, help='Save named RSCaMa features for SCST (.pt)')
     p_beam.add_argument('dataset', choices=DATASETS)
     p_beam.add_argument('--split', choices=('train', 'val', 'test'), default='test')
     p_beam.add_argument('--images', type=Path, default=None)
@@ -123,26 +136,29 @@ def main():
         rows = load_split(args.dataset, args.split)
         vocab = load_vocab(args.dataset)
         if args.features is not None:
-            feats = torch.load(args.features, map_location='cpu', weights_only=False)
-            if isinstance(feats, dict):
-                feats = feats['features']
+            feats = load_visual_features(args.features, rows)
         else:
             if args.images is None or args.visual is None:
                 raise ValueError('Provide either --features or both --images and --visual.')
-            feats = extract_visual_features(rows, args.images, args.visual)
+            feats = extract_visual_features(rows, args.images, args.visual, dataset=args.dataset)
+        names = [r['name'] for r in rows]
+        if args.save_features is not None:
+            args.save_features.parent.mkdir(parents=True, exist_ok=True)
+            torch.save({'features': feats, 'names': names}, args.save_features)
         gen_path = args.generator or (ROOT / 'weights' / args.dataset / 'generator.pt')
         model = load_captioner(vocab, gen_path)
-        pool = generate_candidate_pool(model, feats, vocab, width=15)
-        pool['names'] = [r['name'] for r in rows]
+        pool = generate_candidate_pool(model, feats, vocab, width=15, beam_only=args.beam_only)
+        pool.update(names=names, dataset=args.dataset, split=args.split)
+        validate_pool(pool, rows, args.dataset, args.split)
         write_json(args.output, pool)
         print(f'Saved Beam-15 pool ({len(rows)} pairs) to {args.output}')
     elif args.cmd == 'rerank':
-        cfg = load_config(args.dataset)
         rows = load_split(args.dataset, args.split)
         pool = read_json(args.beams)
+        validate_pool(pool, rows, args.dataset, args.split, post_rl=True)
         verifier_path = args.verifier or (ROOT / 'weights' / args.dataset / 'stage3_adapted.pt')
-        alpha = float(args.alpha if args.alpha is not None else cfg['paper_endpoint']['alpha'])
-        gamma = float(args.gamma if args.gamma is not None else cfg['paper_endpoint']['gamma'])
+        verifier, metadata = load_verifier_checkpoint(verifier_path)
+        alpha, gamma = rerank_weights(metadata, args.dataset, args.alpha, args.gamma)
 
         cands = pool['candidates']
         uniq = sorted({c for row in cands for c in row})
@@ -153,14 +169,14 @@ def main():
         torch.cuda.empty_cache()
 
         dino = np.load(args.dino, mmap_mode='r')
-        verifier = load_verifier(verifier_path)
         t0 = time.perf_counter()
         scores = score_pool(verifier, dino, cands, t_map, embs)
         dt = time.perf_counter() - t0
 
         picks = rerank_select(cands, np.asarray(pool['logps'], dtype=np.float64), scores, alpha, gamma)
         captions = [cands[i][p] for i, p in enumerate(picks)]
-        metrics = compute_metrics(args.dataset, rows, captions, set(cfg['no_change_templates']), full=args.full)
+        templates = set(load_config(args.dataset)['no_change_templates'])
+        metrics = compute_metrics(args.dataset, rows, captions, templates, full=args.full)
         out = {'dataset': args.dataset, 'split': args.split, 'alpha': alpha, 'gamma': gamma,
                'scoring_seconds': dt, 'metrics': metrics,
                'predictions': [{'name': r['name'], 'caption': c} for r, c in zip(rows, captions)]}

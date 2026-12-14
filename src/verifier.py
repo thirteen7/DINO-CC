@@ -193,9 +193,14 @@ def bounded_reward(raw_scores: torch.Tensor, mu: float, sigma: float) -> torch.T
     return torch.tanh((raw_scores.float() - float(mu)) / max(float(sigma), 1e-6))
 
 
-def load_verifier(weights_path, device='cuda') -> BiTemporalVerifier:
+def load_verifier_checkpoint(weights_path, device='cuda'):
     model = BiTemporalVerifier()
     payload = torch.load(weights_path, map_location='cpu', weights_only=True)
     state = payload['model'] if isinstance(payload, dict) and 'model' in payload else payload
     model.load_state_dict(state, strict=True)
-    return model.to(device)
+    metadata = {k: v for k, v in payload.items() if k != 'model'} if state is not payload else {}
+    return model.to(device), metadata
+
+
+def load_verifier(weights_path, device='cuda') -> BiTemporalVerifier:
+    return load_verifier_checkpoint(weights_path, device)[0]

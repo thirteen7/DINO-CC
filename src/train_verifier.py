@@ -24,6 +24,7 @@ from .datasets import (
     load_split,
     read_json,
     synthesize_degeneration,
+    validate_pool,
     write_json,
 )
 from .evaluation import compute_metrics, rerank_select
@@ -37,9 +38,7 @@ def compute_joint_targets(dataset: str, train_rows: list, train_pool: dict, bleu
     """Compute per-candidate joint listwise target r = raw CIDEr-D + w_b * 10 * sentence_BLEU4."""
     gts = {str(i): [' '.join(toks) for toks in row['references']] for i, row in enumerate(train_rows)}
     scorer = CiderD(df='corpus', sigma=6.0)
-    # Build corpus DF from train references once
-    dummy_res = [{'image_id': str(i), 'caption': [gts[str(i)][0]]} for i in range(len(train_rows))]
-    scorer.compute_score(gts, dummy_res)
+    scorer.fit(gts)
 
     n_img = len(train_rows)
     n_cand = len(train_pool['candidates'][0])
@@ -54,6 +53,13 @@ def compute_joint_targets(dataset: str, train_rows: list, train_pool: dict, bleu
             bleu4 = float(Bleu(4).compute_score(ref, hyp)[0][3])
             targets[i, slot] = float(cider_scores[i]) + bleu_weight * 10.0 * bleu4
     return targets
+
+
+def sample_texts(refs: list, seed: int, epoch: int, idx: int):
+    """Use exactly the same positive and degeneration in precomputation and training."""
+    rng = random.Random(f'{seed}:{epoch}:{idx}')
+    pos = rng.choice(refs)
+    return pos, synthesize_degeneration(pos, rng)
 
 
 class VerifierTrainDataset(Dataset):
@@ -81,16 +87,15 @@ class VerifierTrainDataset(Dataset):
         return len(self.rows)
 
     def __getitem__(self, idx: int) -> dict:
-        rng = random.Random(f'{self.seed}:{self.epoch}:{idx}')
-        pos = rng.choice(self.refs[idx])
+        pos, degen = sample_texts(self.refs[idx], self.seed, self.epoch, idx)
+        rng = random.Random(f'state:{self.seed}:{self.epoch}:{idx}')
         is_chg = self.changed[idx]
         state_neg = rng.choice(self.unchanged_caps if is_chg else self.changed_caps)
         dir_neg = flip_direction(pos) if is_chg else None
         has_dir = float(dir_neg is not None and dir_neg in self.text_to_idx)
         dir_text = dir_neg if has_dir else state_neg
 
-        degen = synthesize_degeneration(pos, rng)
-        degen_id = self.text_to_idx.get(degen, self.text_to_idx[state_neg])
+        degen_id = self.text_to_idx[degen]
 
         cand_ids = [self.text_to_idx[c] for c in self.pool['candidates'][idx]]
         ref_ids = [self.text_to_idx[r] for r in self.refs[idx][:5]]
@@ -153,7 +158,8 @@ def select_val_hyperparams(dataset: str, val_rows: list, val_pool: dict, val_sco
                 if m['BLEU4'] < bleu_floor:
                     continue
                 obj = m['CIDEr'] + (2.0 * m['BLEU4'] if rule == 'J' else 0.0)
-                key = (obj, m['CIDEr'], m['BLEU4'], -epoch, -alpha, -gamma)
+                # At equal J the unadapted model wins before any metric tie-breaker.
+                key = (obj, epoch == 0, m['CIDEr'], m['BLEU4'], -epoch, -alpha, -gamma)
                 if best_key is None or key > best_key:
                     best_key = key
                     best = {'epoch': int(epoch), 'alpha': float(alpha), 'gamma': float(gamma),
@@ -177,6 +183,10 @@ def train_verifier(dataset: str, train_dino: Path, val_dino: Path, train_pool_pa
     val_rows = load_split(dataset, 'val')
     train_pool = read_json(train_pool_path)
     val_pool = read_json(val_pool_path)
+    for split, rows, pool in (('train', train_rows, train_pool), ('val', val_rows, val_pool)):
+        validate_pool(pool, rows, dataset, split, post_rl=is_adaptation)
+    if is_adaptation and init_weights is None:
+        raise ValueError('Stage 3 requires Stage 1 weights for the epoch 0 comparison')
 
     stage_cfg = cfg['stage3_adapt'] if is_adaptation else cfg['stage1_verifier']
     epochs = int(epochs or stage_cfg['epochs'])
@@ -205,9 +215,8 @@ def train_verifier(dataset: str, train_dino: Path, val_dino: Path, train_pool_pa
     # Pre-synthesize deterministic epoch degeneration texts so all embeddings are cached
     for ep in range(1, epochs + 1):
         for idx, r in enumerate(train_rows):
-            rng = random.Random(f'{seed}:{ep}:{idx}')
-            pos = rng.choice([' '.join(t) for t in r['references']])
-            unique_texts.add(synthesize_degeneration(pos, rng))
+            _, degen = sample_texts([' '.join(t) for t in r['references']], seed, ep, idx)
+            unique_texts.add(degen)
 
     sorted_texts = sorted(unique_texts)
     text_to_idx = {t: i for i, t in enumerate(sorted_texts)}
@@ -278,6 +287,8 @@ def train_verifier(dataset: str, train_dino: Path, val_dino: Path, train_pool_pa
         'model': best_state,
         'epoch': best_ep,
         'adapted': bool(is_adaptation and best_ep > 0),
+        'alpha': selection['alpha'],
+        'gamma': selection['gamma'],
         'dataset': dataset,
         'selection_split': 'val',
     }, best_path)

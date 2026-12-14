@@ -26,7 +26,20 @@ class CiderD:
         self._sigma = sigma
         # set which where to compute document frequencies from
         self._df = df
-        self.cider_scorer = CiderScorer(n=self._n, df_mode=self._df)
+        self.cider_scorer = CiderScorer(n=self._n, sigma=self._sigma, df_mode=self._df)
+
+    def fit(self, gts):
+        """Freeze document frequencies once per training image, independent of rollout count."""
+        if not gts:
+            raise ValueError('Cannot fit CIDEr-D without training references')
+        scorer = CiderScorer(n=self._n, sigma=self._sigma)
+        for refs in gts.values():
+            scorer.cook_append(None, refs)
+        scorer.compute_doc_freq()
+        scorer.ref_len = np.log(float(scorer.size()))
+        scorer.df_mode = 'fixed'
+        scorer.clear()
+        self.cider_scorer = scorer
 
     def compute_score(self, gts, res):
         """

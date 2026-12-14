@@ -35,7 +35,7 @@ All Stage 2 generator epochs, Stage 3 validation-gated epochs ($e \in \{0, \dots
 
 Pretrained checkpoints (`weights/*/*.pt`, 9 files, ~235 MB total) are hosted on Hugging Face at **[`logonod/DINO-CC`](https://huggingface.co/logonod/DINO-CC)** rather than tracked in this Git repository, while `weights/SHA256SUMS.json`, train calibrations, and archived Test replay data are bundled here.
 
-With Python 3.10+ and Java 11/17 on `PATH`, download the checkpoints from Hugging Face, verify all SHA-256 checksums, strict-load all 9 PyTorch checkpoints, and replay exact metrics across all **2,823 Test image pairs** (`1,929 LEVIR + 744 WHU + 150 Dubai`):
+Use Python 3.10–3.12 (tested on 3.10) and Java 11/17 on `PATH`. The following commands download the checkpoints from Hugging Face, verify SHA-256 checksums, strict-load all 9 PyTorch checkpoints, and replay **2,823 Test image pairs** (`1,929 LEVIR + 744 WHU + 150 Dubai`) from archived candidates and scores. Replay does not regenerate captions or require a GPU.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -55,13 +55,13 @@ To replay the 2,823 Test captions without downloading `.pt` weights, pass `--ski
 python infer.py replay all --full --output outputs/paper
 ```
 
-Omit `--full` to verify BLEU-1..4 and CIDEr-D without Java. If your system temporary folder contains non-ASCII characters, set `METEOR_TEMP` to a writable ASCII-only directory before running `--full`.
+Omit `--full` to verify BLEU-1..4 and CIDEr-D without Java. For full evaluation, use Git LFS to fetch the bundled METEOR dictionary and score matrices (`git lfs pull` if needed).
 
 ---
 
 ## Environment & External Assets
 
-Install PyTorch (CUDA 12.x recommended) and OpenAI CLIP:
+For training or inference from images, install a CUDA-enabled PyTorch build and OpenAI CLIP. The vendored Mamba implementation uses Transformers 4.39.3 internals.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -77,11 +77,13 @@ External assets are **not** redistributed in this repository and should be obtai
 
 ## Reproducible Training (Strict Validation-Only Selection)
 
-> **Validation-Only Selection Policy**: All training commands in `train.py` (`verifier`, `scst`, `adapt`) perform checkpoint selection, exact validation Beam-15 Top-1 BLEU-4 floor guards, validation-gated adaptation ($e \in \{0, \dots, 5\}$), and $(\alpha, \gamma)$ grid selection ($\alpha \in \{0, 0.3, 0.5, 1, 2, 3, 5\}$, $\gamma \in \{0, 0.05, 0.10, 0.15\}$, maximizing $J = \mathrm{CIDEr\text{-}D} + 2\,\mathrm{BLEU\text{-}4}$) **strictly on the official `val` split**. The `test` split is never accessed during training or hyperparameter selection.
+> **Validation-only selection.** Stages 1 and 3 maximize $J = \mathrm{CIDEr\text{-}D} + 2\,\mathrm{BLEU\text{-}4}$ subject to the validation Beam-15 Top-1 BLEU-4 floor. Stage 3 retains epoch 0 on a tie. Stage 2 selects by validation greedy CIDEr-D with a repetition guard. All training and selection use only the training and validation splits.
 
 Set `D` to `levir`, `whu`, or `dubai`, and set `$IMAGES`, `$VISUAL` (CE checkpoint), and `$DINO` (`dinov3_vitl16_pretrain_sat493m-eadcf0ff.pth`):
 
 ### 0. Extract Frozen DINOv3-SAT Features & Initial CE Beam-15 Pools
+
+For Dubai-CC, provide the original 50×50 RGB tiles. The RSCaMa branch expands them to 256×256 with bilinear interpolation before the CLIP transform. Rebuild older Dubai visual caches and candidate pools with this step.
 
 ```bash
 RUN=runs/$D
@@ -93,7 +95,8 @@ done
 
 for SPLIT in train val; do
   python infer.py beam $D --split $SPLIT --images "$IMAGES" --visual "$VISUAL" \
-    --generator "$VISUAL" --output "$RUN/cache/ce_${SPLIT}_beams.json"
+    --generator "$VISUAL" --beam-only --save-features "$RUN/cache/vis_${SPLIT}.pt" \
+    --output "$RUN/cache/ce_${SPLIT}_beams.json"
 done
 ```
 
@@ -113,7 +116,7 @@ Trains for 10 epochs (AdamW, `lr=3e-4`, weight decay `0.01`, 1-epoch linear warm
 
 ### 2. Stage 2 — Reward: Bounded Online Visual-Reward SCST (Val-Selected)
 
-First cache RSCaMa visual features for `train` and `val` (`[N, 768, 49]` `.pt` tensors), then run:
+Step 0 saves the RSCaMa `[N, 768, 49]` tensors and ordered sample names for both splits. SCST checks that order and freezes CIDEr-D document frequencies over the entire training split. If no epoch passes the 1% repetition guard, training exits with an error and exports no new generator.
 
 ```bash
 python train.py scst $D \
@@ -131,6 +134,8 @@ python train.py scst $D \
 Runs 12 epochs on LEVIR-CC/WHU-CDC and 20 epochs on Dubai-CC (Adam, cosine `5e-5 → 5e-6`, batch size `10`, $M = 5$, $w_{\mathrm{B4}} = 0.45$, $\beta = 0.15$) and saves `generator.pt` selected strictly by validation greedy CIDEr-D.
 
 ### 3. Stage 3 — Adapt: Validation-Gated Adaptation (`e = 0..5`, Val-Selected)
+
+Use the default post-RL pool here. Beam search runs at width 15, then slot 15 is replaced with the native greedy caption and its summed log probability through EOS. Duplicates are retained. Regenerate any post-RL pools created by older versions that stored greedy separately. The Stage 1 CE command above uses `--beam-only` to keep all 15 beams.
 
 ```bash
 for SPLIT in train val test; do
@@ -163,7 +168,9 @@ python infer.py rerank $D --split test \
   --output "$RUN/test_results.json"
 ```
 
-*(To evaluate the bundled paper checkpoints directly, omit `--verifier` and pass `--generator weights/$D/generator.pt` to `infer.py beam`.)*
+Reranking reads the validation-selected weights directly from the verifier checkpoint. For an older custom checkpoint without these fields, supply `--alpha` and `--gamma` from the same run's `val_selection_receipt.json`. To evaluate the released checkpoints directly, omit `--verifier` and pass `--generator weights/$D/generator.pt` to `infer.py beam`.
+
+Run the CPU regression tests with `python -m unittest discover -s tests -v`. No external weights or images are needed.
 
 ---
 

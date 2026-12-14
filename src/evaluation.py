@@ -4,7 +4,6 @@ import contextlib
 import io
 import os
 import shutil
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +18,11 @@ def rerank_select(candidates: list, logps: np.ndarray, verifier_scores: np.ndarr
                   alpha: float, gamma: float) -> np.ndarray:
     """Select best candidate per image via logp + alpha * verifier_score - gamma * word_count."""
     lengths = np.array([[len(text.split()) for text in row] for row in candidates], dtype=np.float64)
+    for label, matrix in (('log probabilities', logps), ('verifier scores', verifier_scores)):
+        if matrix.shape != lengths.shape or not np.isfinite(matrix).all():
+            raise ValueError(f'Expected finite {label} of shape {lengths.shape}')
+    if not np.isfinite([alpha, gamma]).all():
+        raise ValueError('Reranking weights must be finite')
     fused = logps.astype(np.float64) + float(alpha) * verifier_scores.astype(np.float64) - float(gamma) * lengths
     return fused.argmax(axis=1)
 
@@ -89,21 +93,8 @@ def compute_metrics(dataset: str, references: list, captions: list, templates: s
             raise RuntimeError('METEOR 1.5 requires Java on PATH.')
         from vendor.metrics.meteor import meteor
 
-        source = Path(meteor.__file__).parent
-        directory = Path(os.environ.get('METEOR_TEMP', tempfile.gettempdir())) / 'dino-cc-meteor-1.5'
-        if not str(directory).isascii():
-            raise RuntimeError('Set METEOR_TEMP to a writable ASCII-only directory.')
-        for rel in ('meteor-1.5.jar', 'data/paraphrase-en.gz'):
-            target = directory / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if not target.is_file() or target.stat().st_size != (source / rel).stat().st_size:
-                shutil.copyfile(source / rel, target)
-        original = meteor.__file__
-        try:
-            meteor.__file__ = str(directory / 'meteor.py')
-            values['METEOR'] = float(meteor.Meteor().compute_score(refs, hyps)[0] * 100.0)
-        finally:
-            meteor.__file__ = original
+        with meteor.Meteor() as scorer:
+            values['METEOR'] = float(scorer.compute_score(refs, hyps)[0] * 100.0)
         values['ROUGE_L'] = float(Rouge().compute_score(refs, hyps)[0] * 100.0)
         values['S_m_star'] = sum(values[k] for k in ('BLEU4', 'METEOR', 'ROUGE_L', 'CIDEr')) / 4.0
 

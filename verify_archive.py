@@ -86,7 +86,9 @@ def verify_replay(full: bool = False):
         expected = cfg['paper_endpoint']['reported_metrics']
         res = replay_dataset(ds, full=full)
         m = res['metrics']
-        keys = ('BLEU4', 'METEOR', 'ROUGE_L', 'CIDEr', 'S_m_star') if full else ('BLEU4', 'CIDEr')
+        keys = ('BLEU1', 'BLEU2', 'BLEU3', 'BLEU4', 'CIDEr', 'FN', 'FP')
+        if full:
+            keys += ('METEOR', 'ROUGE_L', 'S_m_star')
         for k in keys:
             diff = abs(m[k] - expected[k])
             if diff > 0.02:

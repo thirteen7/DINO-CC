@@ -1,4 +1,4 @@
-"""RSCaMa frozen visual encoder, transformer caption decoder, and Beam-15 + Greedy decoding."""
+"""RSCaMa frozen visual encoder, transformer caption decoder, and Beam-15 decoding."""
 
 from pathlib import Path
 from PIL import Image
@@ -111,18 +111,44 @@ class FrozenVisualModel(nn.Module):
         return self.change_fusion(self.encoder(before), self.encoder(after))
 
 
+def load_visual_image(path: Path, dataset: str = None) -> Image.Image:
+    with Image.open(path) as source:
+        image = source.convert('RGB')
+    if dataset == 'dubai':
+        # Protocol 1 uses bilinear expansion before CLIP's own 224px transform.
+        if image.size != (50, 50):
+            raise ValueError(f'Expected a native 50x50 Dubai-CC tile: {path}')
+        image = image.resize((256, 256), Image.Resampling.BILINEAR)
+    return image
+
+
 @torch.inference_mode()
 def extract_visual_features(rows: list, image_root: Path, visual_ce_path: Path,
-                            batch_size: int = 16, device: str = 'cuda') -> torch.Tensor:
+                            batch_size: int = 16, device: str = 'cuda', dataset: str = None) -> torch.Tensor:
     image_root = Path(image_root)
     visual_model = FrozenVisualModel(visual_ce_path, device=device)
     chunks = []
     for start in range(0, len(rows), batch_size):
         sub = rows[start:start + batch_size]
-        before = torch.stack([visual_model.preprocess(Image.open(image_root / r['media'][0]).convert('RGB')) for r in sub]).to(device)
-        after = torch.stack([visual_model.preprocess(Image.open(image_root / r['media'][1]).convert('RGB')) for r in sub]).to(device)
+        before, after = [
+            torch.stack([visual_model.preprocess(load_visual_image(image_root / r['media'][t], dataset))
+                         for r in sub]).to(device)
+            for t in (0, 1)
+        ]
         chunks.append(visual_model(before, after).cpu())
     return torch.cat(chunks, dim=0)
+
+
+def load_visual_features(path: Path, rows: list) -> torch.Tensor:
+    """Check named caches while retaining support for legacy bare tensors."""
+    payload = torch.load(path, map_location='cpu', weights_only=True)
+    if isinstance(payload, dict):
+        if 'names' in payload and payload['names'] != [row['name'] for row in rows]:
+            raise ValueError(f'Visual feature names or order do not match the split: {path}')
+        payload = payload['features']
+    if not isinstance(payload, torch.Tensor) or payload.shape != (len(rows), 768, 49):
+        raise ValueError(f'Expected visual features of shape [{len(rows)}, 768, 49] in {path}')
+    return payload
 
 
 def decode_token_ids(sequences: list, vocab: dict) -> list:
@@ -178,8 +204,9 @@ def beam_sequences(model: ChangeCaptioner, features: torch.Tensor, width: int = 
 
 @torch.inference_mode()
 def generate_candidate_pool(model: ChangeCaptioner, features: torch.Tensor, vocab: dict,
-                            width: int = 15, batch_size: int = 8, device: str = 'cuda') -> dict:
-    """Generate Beam-15 candidates + Greedy caption and exact log-probabilities."""
+                            width: int = 15, batch_size: int = 8, device: str = 'cuda',
+                            beam_only: bool = False) -> dict:
+    """Keep the search width fixed. Post-RL pools reserve the last slot for native greedy."""
     model.eval()
     all_captions, all_logps, all_greedy = [], [], []
     for start in range(0, len(features), batch_size):
@@ -187,8 +214,14 @@ def generate_candidate_pool(model: ChangeCaptioner, features: torch.Tensor, voca
         beams, beam_scores = beam_sequences(model, feat, width=width)
         greedy_ids, greedy_lp = model.sample(feat, method='greedy', sample_n=1)
         greedy_caps = decode_token_ids(greedy_ids.cpu().tolist(), vocab)
-        for row_beams, row_scores, g_cap in zip(beams, beam_scores, greedy_caps):
-            all_captions.append(decode_token_ids(row_beams, vocab))
+        # sample() includes the first EOS and zeros all inactive/padded log-probabilities.
+        greedy_scores = greedy_lp.gather(-1, greedy_ids.unsqueeze(-1)).squeeze(-1).sum(1).tolist()
+        for row_beams, row_scores, g_cap, g_score in zip(beams, beam_scores, greedy_caps, greedy_scores):
+            captions = decode_token_ids(row_beams, vocab)
+            if not beam_only:
+                captions[-1], row_scores[-1] = g_cap, g_score
+            all_captions.append(captions)
             all_logps.append(row_scores)
             all_greedy.append(g_cap)
-    return {'candidates': all_captions, 'logps': all_logps, 'greedy': all_greedy}
+    return {'candidates': all_captions, 'logps': all_logps, 'greedy': all_greedy,
+            'beam_only': beam_only}

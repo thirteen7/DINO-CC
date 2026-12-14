@@ -16,7 +16,7 @@ import torch
 
 from vendor.cider_reward.ciderD import CiderD
 from vendor.metrics.bleu.bleu import Bleu
-from .captioner import ChangeCaptioner, decode_token_ids, load_captioner
+from .captioner import ChangeCaptioner, decode_token_ids, load_captioner, load_visual_features
 from .clip_text import encode_texts, load_clip_text_encoder
 from .datasets import load_config, load_split, load_vocab, read_json, write_json
 from .evaluation import adjacent_repetition_rate, compute_metrics
@@ -60,12 +60,8 @@ def train_scst(dataset: str, ce_weights: Path, train_visual_feats: Path, val_vis
     vocab = load_vocab(dataset)
     train_rows = load_split(dataset, 'train')
     val_rows = load_split(dataset, 'val')
-    train_feats = torch.load(train_visual_feats, map_location='cpu', weights_only=False)
-    if isinstance(train_feats, dict):
-        train_feats = train_feats['features']
-    val_feats = torch.load(val_visual_feats, map_location='cpu', weights_only=False)
-    if isinstance(val_feats, dict):
-        val_feats = val_feats['features']
+    train_feats = load_visual_features(train_visual_feats, train_rows)
+    val_feats = load_visual_features(val_visual_feats, val_rows)
 
     model = load_captioner(vocab, ce_weights, device=device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr_max)
@@ -85,7 +81,7 @@ def train_scst(dataset: str, ce_weights: Path, train_visual_feats: Path, val_vis
     # Initialize corpus CIDEr-D scorer on Train references only
     gts = {str(i): [' '.join(toks) for toks in row['references']] for i, row in enumerate(train_rows)}
     cider_scorer = CiderD(df='corpus', sigma=6.0)
-    cider_scorer.compute_score(gts, [{'image_id': str(i), 'caption': [gts[str(i)][0]]} for i in range(len(train_rows))])
+    cider_scorer.fit(gts)
 
     steps_per_epoch = math.ceil(len(train_rows) / batch_size)
     total_steps = epochs * steps_per_epoch
@@ -187,7 +183,12 @@ def train_scst(dataset: str, ce_weights: Path, train_visual_feats: Path, val_vis
             print(f'[scst:{dataset}] Safety stop triggered at epoch {ep}: val_repeat_rate={rep:.4f} > 1%', flush=True)
             break
 
-    best_epoch = best_epoch or 1
+    if best_epoch is None:
+        write_json(output_dir / 'val_selection_receipt.json', {
+            'dataset': dataset, 'beta': beta, 'seed': seed, 'selection_split': 'val',
+            'best_epoch': None, 'best_weights': None, 'history': history,
+        })
+        raise RuntimeError('No SCST epoch passed validation. No generator.pt was exported.')
     best_state = torch.load(output_dir / f'epoch_{best_epoch:02d}.pt', map_location='cpu', weights_only=True)['model']
     best_path = output_dir / 'generator.pt'
     torch.save({'model': best_state, 'epoch': best_epoch, 'beta': beta, 'seed': seed, 'selection_split': 'val'}, best_path)

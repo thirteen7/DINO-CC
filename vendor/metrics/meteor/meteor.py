@@ -17,10 +17,11 @@ METEOR_JAR = 'meteor-1.5.jar'
 class Meteor:
 
     def __init__(self):
-        self.env = os.environ
+        self.env = os.environ.copy()
         self.env['LC_ALL'] = 'en_US.UTF_8'
-        self.meteor_cmd = ['java', '-jar', '-Xmx2G', METEOR_JAR, \
-                           '-', '-', '-stdio', '-l', 'en', '-norm']
+        # Avoid METEOR's JAR URL decoding on paths containing spaces or non-ASCII text.
+        self.meteor_cmd = ['java', '-Xmx2G', '-jar', METEOR_JAR,
+                           '-', '-', '-stdio', '-l', 'en', '-norm', '-a', 'data/paraphrase-en.gz']
         self.meteor_p = subprocess.Popen(self.meteor_cmd, \
                                          cwd=os.path.dirname(os.path.abspath(__file__)), \
                                          stdin=subprocess.PIPE, \
@@ -31,11 +32,12 @@ class Meteor:
         self.lock = threading.Lock()
 
     def compute_score(self, gts, res):
+        with self.lock:
+            return self._compute_score(gts, res)
 
+    def _compute_score(self, gts, res):
         scores = []
-
         eval_line = 'EVAL'
-        self.lock.acquire()
         for i in range(len(res)):
             assert (len(res[i]) == 1)
             stat = self._stat(res[i][0], gts[i])
@@ -51,7 +53,6 @@ class Meteor:
 
         # Final score
         final_score = float(self.meteor_p.stdout.readline().strip())
-        self.lock.release()
 
         return final_score, scores
 
@@ -65,9 +66,10 @@ class Meteor:
         self.meteor_p.stdin.write(score_line + '\n')
         return self.meteor_p.stdout.readline().strip()
 
-    def __del__(self):
-        self.lock.acquire()
-        self.meteor_p.stdin.close()
-        self.meteor_p.kill()
-        self.meteor_p.wait()
-        self.lock.release()
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        with self.lock:
+            self.meteor_p.kill()
+            self.meteor_p.communicate()
