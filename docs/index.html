@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore DINO-CC, a closed-loop system for remote sensing change captioning. Compare satellite images, rerank archived candidates and reproduce the paper results."
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <title>DINO-CC · Remote Sensing Change Captioning</title>
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="preload" href="assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css?v=studio1" />
+    <script src="assets/components.js?v=d8285b1da9" defer></script>
+    <script src="app.js?v=be9f94cc08" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#overview" data-zh="跳至正文">Skip to content</a>
+    <header>
+      <div class="navwrap">
+        <a class="brand" href="#overview"><i data-icon="satellite"></i>DINO-CC</a>
+        <nav id="nav">
+          <a href="#overview" class="active" data-zh="概览">Overview</a
+          ><a href="#method" data-zh="方法">Method</a><a href="#explorer" data-zh="演示">Demo</a
+          ><a href="#diagnostics" data-zh="可靠性">Reliability</a
+          ><a href="#benchmarks" data-zh="结果">Results</a><a href="#artifacts" data-zh="资源">Resources</a>
+        </nav>
+        <div class="preferences">
+          <button id="language" aria-label="Switch language"><span data-zh="EN">中文</span></button
+          ><button id="theme" aria-label="Dark mode" title="Light / Dark"><i data-icon="sun"></i></button
+          ><button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Menu">
+            <i data-icon="menu"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="overview" id="overview">
+        <div class="wrap">
+          <div class="hero">
+            <div class="intro">
+              <h1>DINO-CC<span>.</span></h1>
+              <h2 data-zh="看清变化，验证描述。">See the change. Verify the words.</h2>
+              <p data-zh="对比同一地点的两期卫星影像，选出最符合画面变化的描述。">
+                DINO-CC compares two satellite images of the same place and selects the caption that best
+                describes what changed.
+              </p>
+              <div class="actions">
+                <a class="btn primary" href="#explorer"
+                  ><span data-zh="体验演示">Try the demo</span><i data-icon="arrow-right"></i
+                ></a>
+                <a class="btn" href="#benchmarks"
+                  ><span data-zh="查看结果">View results</span><i data-icon="chevron-down"></i
+                ></a>
+              </div>
+            </div>
+            <figure class="hero-study" aria-labelledby="study-title">
+              <div class="study-images" id="study-images">
+                <div id="study-before" class="study-tile" hidden>
+                  <img
+                    src="assets/scene-A.webp"
+                    alt="Tree cover before construction"
+                    width="1024"
+                    height="768"
+                    fetchpriority="high"
+                  />
+                  <span class="epoch" data-zh="变化前">Before</span>
+                </div>
+                <div id="scene" class="study-tile scene" data-mode="split">
+                  <img
+                    class="after"
+                    src="assets/scene-B.webp"
+                    width="1024"
+                    height="768"
+                    alt="New houses and roads"
+                    fetchpriority="high"
+                  />
+                  <img
+                    class="heat"
+                    data-src="assets/response.png"
+                    alt="Difference-gated patch responses"
+                    width="1024"
+                    height="768"
+                  />
+                  <div id="hero-compare"></div>
+                  <span class="epoch left-label" data-zh="变化前">Before</span>
+                  <span class="epoch right-label" data-zh="变化后">After</span>
+                </div>
+              </div>
+              <figcaption>
+                <div class="study-tools">
+                  <span id="study-title">LEVIR-CC <span>· 0.5 m/px</span></span>
+                  <div id="modes" role="group" aria-label="Image comparison"></div>
+                  <button class="textbtn" id="view-full" aria-pressed="false"></button>
+                </div>
+                <p class="study-caption" aria-live="polite" id="image-note"></p>
+              </figcaption>
+            </figure>
+          </div>
+          <div class="metrics" id="metrics"></div>
+        </div>
+      </div>
+      <div class="wrap content">
+        <section id="method">
+          <div class="section-head">
+            <div class="eyebrow" data-zh="工作原理">Method</div>
+            <h2 data-zh="验证、奖励与适配">Verify. Reward. Adapt.</h2>
+            <p
+              data-zh="同一个验证器对照影像给候选句打分。训练时，分数用来指导生成器学习。推理时，分数帮助选出最终描述。"
+            >
+              One verifier checks captions against the images. Its scores guide training and help choose a
+              caption at test time.
+            </p>
+          </div>
+          <article class="panel stage-card">
+            <div id="method-glow" aria-hidden="true"></div>
+            <div id="method-flow"></div>
+          </article>
+          <details class="extra">
+            <summary data-zh="查看候选分数、训练目标和验证阈值">
+              Explore candidate scores, training objectives and checks
+            </summary>
+            <div class="twocol method-evidence">
+              <article class="panel">
+                <div class="panelhead">
+                  <h3 data-zh="生成与选择的差距">Generation–selection gap</h3>
+                  <small data-zh="表 VI">TABLE VI</small>
+                </div>
+                <div class="seg" id="gap-controls"></div>
+                <div id="gap" class="gap"></div>
+              </article>
+              <article class="panel">
+                <div class="panelhead">
+                  <h3 data-zh="训练目标与验证阈值">Training objectives &amp; checks</h3>
+                </div>
+                <div id="checks"></div>
+              </article>
+            </div>
+          </details>
+        </section>
+
+        <section id="explorer">
+          <div class="section-head">
+            <div class="eyebrow" data-zh="交互演示">Interactive demo</div>
+            <h2 data-zh="哪一句更符合影像？">Which caption fits?</h2>
+            <p data-zh="切换两种选句方式，看看加入影像证据后，15 条候选中的哪一句排在第一。">
+              Switch between the two settings to see how image evidence changes the ranking of 15 captions.
+            </p>
+          </div>
+
+          <div class="panel">
+            <div class="explorehead">
+              <label
+                ><span data-zh="测试样例">Test scene</span>
+                <select id="case" aria-label="Test scene"></select></label
+              ><span class="micro" id="resolution"></span
+              ><button id="pair-mode" type="button" class="textbtn" aria-pressed="false"></button>
+            </div>
+            <div class="exploregrid">
+              <div>
+                <div id="pair" class="pair"></div>
+                <div id="compare-controls" class="seg"></div>
+                <div class="quote" id="comparison"></div>
+              </div>
+              <div>
+                <div class="pick-controls">
+                  <button id="generator" data-zh="只看生成概率">Generator only</button
+                  ><button id="reset" data-zh="加入影像验证">With image verification</button>
+                </div>
+                <div class="selected">
+                  <span class="micro" id="lock-label"></span><strong id="selected"></strong>
+                  <p id="reason"></p>
+                </div>
+                <details class="tuning">
+                  <summary data-zh="调整重排参数">Adjust ranking weights</summary>
+                  <div class="formula">log p + α · s<sub>φ′</sub> − γ · |c|</div>
+                  <div class="sliders">
+                    <label
+                      ><span data-zh="α 影像权重">α Visual weight</span> <output id="av"></output
+                      ><input id="alpha" type="range" min="0" max="5" step="0.05" /></label
+                    ><label
+                      ><span data-zh="γ 长度惩罚">γ Length penalty</span> <output id="gv"></output
+                      ><input id="gamma" type="range" min="0" max="0.15" step="0.005"
+                    /></label>
+                  </div>
+                </details>
+                <details class="pool">
+                  <summary data-zh="查看全部 15 条候选">View all 15 captions</summary>
+                  <ol id="ranking" tabindex="0" aria-label="Ranked candidates"></ol>
+                </details>
+              </div>
+            </div>
+            <div class="space-link">
+              <span data-zh="此处使用论文归档分数。9 个精选案例支持在 Hugging Face 上用 GPU 重新打分。"
+                >This demo uses archived scores. Recompute scores for nine examples on Hugging Face.</span
+              >
+              <a href="https://huggingface.co/spaces/logonod/DINO-CC" data-zh="在 Hugging Face 体验 ZeroGPU ↗"
+                >Try ZeroGPU on Hugging Face ↗</a
+              >
+            </div>
+          </div>
+        </section>
+
+        <section id="diagnostics">
+          <div class="section-head">
+            <div class="eyebrow" data-zh="可靠性">Reliability</div>
+            <h2 data-zh="模型真的看了影像吗？">Do the images matter?</h2>
+            <p id="finding"></p>
+          </div>
+
+          <div class="panel">
+            <div class="seg" id="diag-controls"></div>
+            <div id="diagnostic"></div>
+          </div>
+        </section>
+
+        <section id="benchmarks">
+          <div class="section-head">
+            <div class="eyebrow" data-zh="测试结果">Results</div>
+            <h2 data-zh="三个数据集均有提升">Gains across three datasets.</h2>
+            <p
+              data-zh="相比 RSCaMa（CE），DINO-CC 在 Dubai-CC 上的提升最大，CIDEr-D 提高了 22.04 分。分数越高，表示模型描述越接近人工参考。"
+            >
+              The largest gain over RSCaMa (CE) is 22.04 CIDEr-D points on Dubai-CC.
+              Higher scores mean closer agreement with human captions.
+            </p>
+          </div>
+
+          <div class="panel">
+            <div class="seg" id="bench-controls"></div>
+            <div id="bench-view">
+              <div id="subbench" class="seg"></div>
+              <div id="bench-dataset">
+                <div id="bench-summary"></div>
+                <details id="full-table">
+                  <summary id="table-toggle"></summary>
+                  <div
+                    id="results"
+                    class="tablewrap"
+                    tabindex="0"
+                    role="region"
+                    aria-labelledby="bench-caption"
+                  ></div>
+                </details>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="artifacts">
+          <div class="section-head">
+            <div class="eyebrow" data-zh="项目资源">Resources</div>
+            <h2 data-zh="复现论文结果">Reproduce the results.</h2>
+            <p data-zh="连接自批判生成与多模态选择的遥感变化描述方法">
+              Bridging Self-Critical Generation and Multimodal Selection for Remote Sensing Change Captioning
+            </p>
+          </div>
+          <div class="resources">
+            <a href="https://github.com/thirteen7/DINO-CC"
+              ><i data-icon="code-2"></i
+              ><span data-zh="GitHub 源码 ↗">GitHub code ↗</span></a
+            >
+            <a href="#weights"><i data-icon="layers"></i><span data-zh="9 份权重">9 checkpoints</span></a>
+            <a href="#verify"><i data-icon="terminal"></i><span data-zh="本地复现">Verify locally</span></a>
+            <a href="#citation"><i data-icon="file-text"></i><span data-zh="引用论文">Cite paper</span></a>
+          </div>
+
+          <div class="twocol">
+            <article class="panel">
+              <div class="panelhead">
+                <h3 data-zh="部署性能">Deployment profile</h3>
+                <small data-zh="表 IX">TABLE IX</small>
+              </div>
+              <div class="bigstat">68.71 <small>ms / pair</small></div>
+              <p class="muted">
+                RTX 4060 Ti 16GB · B = 16 · <span data-zh="5.66 GiB 预留显存">5.66 GiB reserved</span>
+              </p>
+              <div id="latency"></div>
+            </article>
+            <article class="panel" id="verify">
+              <div class="panelhead">
+                <h3><i data-icon="terminal"></i><span data-zh="本地复现">Verify locally</span></h3>
+                <button class="copy" data-copy="commands">
+                  <i data-icon="copy"></i><span data-zh="复制">Copy</span>
+                </button>
+              </div>
+              <p>Hugging Face Hub · Python 3.10+ · Java 11 / 17</p>
+              <pre id="commands">
+git clone https://github.com/thirteen7/DINO-CC.git &amp;&amp; cd DINO-CC
+pip install -r requirements.txt
+python verify_archive.py --download --full</pre>
+              <small
+                data-zh="从 Hugging Face 下载并校验 9 份权重，回放 2,823 对影像的预测。"
+                >Download and verify all 9 checkpoints from Hugging Face and replay 2,823
+                predictions.</small
+              >
+            </article>
+          </div>
+          <details class="panel" id="weights">
+            <summary><span data-zh="模型权重">Model checkpoints</span><small>× 9</small></summary>
+            <p class="muted">
+              <a href="https://huggingface.co/logonod/DINO-CC">logonod/DINO-CC ↗</a> ·
+              <span data-zh="可直接下载全部权重，无需登录。"
+                >All checkpoints are available without signing in.</span
+              >
+            </p>
+            <div
+              id="weight-table"
+              class="tablewrap"
+              tabindex="0"
+              role="region"
+              aria-label="Model checkpoints"
+            ></div>
+          </details>
+        </section>
+
+        <section id="citation">
+          <div class="panel">
+            <div class="panelhead">
+              <h3 data-zh="引用 DINO-CC">Cite DINO-CC</h3>
+              <button class="copy" data-copy="bib">
+                <i data-icon="copy"></i><span data-zh="复制 BibTeX">Copy BibTeX</span>
+              </button>
+            </div>
+            <pre id="bib">
+@article{dinocc,
+  title = {DINO-CC: Bridging Self-Critical Generation and Multimodal Selection for Remote Sensing Change Captioning},
+  author = {{Anonymous Authors}},
+  journal = {Under Review},
+  year = {2026}
+}</pre>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="#overview"><i data-icon="satellite"></i>DINO-CC</a>
+        <div>
+          <a href="assets/MIT.txt">MIT License</a> ·
+          <a href="assets/THIRD_PARTY_NOTICES.md">Third-Party Notices</a> ·
+          <a href="https://github.com/thirteen7/DINO-CC">GitHub ↗</a>
+        </div>
+      </div>
+    </footer>
+    <p class="sr" id="status" role="status"></p>
+    <noscript>Enable JavaScript to explore the archived candidates and tables.</noscript>
+  </body>
+</html>

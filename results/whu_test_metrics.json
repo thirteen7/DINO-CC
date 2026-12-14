@@ -1,0 +1,30 @@
+{
+  "dataset": "whu",
+  "protocol": "strict_val_locked_gated",
+  "val_locks_sha256": "d337fdc0983d0b11d1088dff0ad6b497f2fd671612d89538884aab4e986f7bcf",
+  "count": 744,
+  "stage1_epoch": 9,
+  "generator_epoch": 10,
+  "stage3_epoch": 0,
+  "stage3_val_gate_passed": false,
+  "beta": 0.15,
+  "alpha": 3.0,
+  "gamma": 0.0,
+  "prediction_sha256": "93de3a86fe6431f2c7a5bb58a2be96e5284c51c4db7685381ef66535b1ebef82",
+  "metrics": {
+    "BLEU1": 89.05898397461134,
+    "BLEU2": 84.67164082982718,
+    "BLEU3": 80.77016265420018,
+    "BLEU4": 77.8503159175301,
+    "CIDEr": 163.28702219735308,
+    "changed_CIDEr": 86.16232317555382,
+    "unchanged_CIDEr": 199.1166067822835,
+    "FN": 40,
+    "FP": 8,
+    "mean_length": 7.106182795698925,
+    "adjacent_repetition_rate": 0.0,
+    "METEOR": 49.806889310779674,
+    "ROUGE_L": 83.74881446844864,
+    "S_m_star": 93.67326047352788
+  }
+}

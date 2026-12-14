@@ -1,0 +1,31 @@
+{
+  "dataset": "dubai",
+  "protocol": "strict_val_locked",
+  "val_locks_sha256": "7e8de1c0b4e6cdd1cc770f26b9751213e55980227d752f526cd43bab209781cd",
+  "count": 150,
+  "stage1_epoch": 3,
+  "generator_epoch": 14,
+  "stage3_epoch": 3,
+  "beta": 0.15,
+  "alpha": 3.0,
+  "gamma": 0.0,
+  "prediction_sha256": "8a40f67a3311a747a6e74c4eaaa38af40aba5e9ec657c79f5055f36a422822d9",
+  "metrics": {
+    "BLEU1": 74.51052118971492,
+    "BLEU2": 63.71064493580777,
+    "BLEU3": 54.31744881549996,
+    "BLEU4": 45.6258120749333,
+    "CIDEr": 124.69466211158849,
+    "changed_CIDEr": 99.93641720361443,
+    "unchanged_CIDEr": 187.95035144163992,
+    "FN": 8,
+    "FP": 4,
+    "ambiguous_count": 14,
+    "ambiguous_CIDEr": 120.02165298312259,
+    "mean_length": 6.153333333333333,
+    "adjacent_repetition_rate": 0.0,
+    "METEOR": 33.612450531706614,
+    "ROUGE_L": 65.68772913227637,
+    "S_m_star": 67.4051634626262
+  }
+}

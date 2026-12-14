@@ -1,0 +1,50 @@
+{
+  "weights/dubai/generator.pt": {
+    "sha256": "c3e82586134a9692054f62284ef71eb976d7d76a3d84e7397bb4b69fd1c87700",
+    "bytes": 53579916
+  },
+  "weights/dubai/reward_calibration.json": {
+    "sha256": "8714f15bbcdd9145f8d9b0ac6652d116781ec4dd91e6ac23260b6f09bf1278b6",
+    "bytes": 172
+  },
+  "weights/dubai/stage1_verifier.pt": {
+    "sha256": "ac157ce88810c26d7255b0bbf933120c930011c20559bcfac8089bb1941f0f3c",
+    "bytes": 11933431
+  },
+  "weights/dubai/stage3_adapted.pt": {
+    "sha256": "22707f851bc15a91569b14e82db3e627cc0cb83c696e4a570281642a329612a2",
+    "bytes": 11933623
+  },
+  "weights/levir/generator.pt": {
+    "sha256": "3ea6ee5f10365f20585da66d8974d47d96f3b4145253bf6a574ba54b3a1046e2",
+    "bytes": 55147660
+  },
+  "weights/levir/reward_calibration.json": {
+    "sha256": "f3f7132929b417b5a1b1a5b76fc8ae54ae1f5ff33a2c36fb6e58de0548a0c643",
+    "bytes": 176
+  },
+  "weights/levir/stage1_verifier.pt": {
+    "sha256": "ba81f7113827ff06ff34bb1bf016920f853c1d7178d02ea1ec7bfd51edd25a27",
+    "bytes": 11933431
+  },
+  "weights/levir/stage3_adapted.pt": {
+    "sha256": "2df965672078e81bc051665e6b64b312994a6f0616d5429194e176f64101b85b",
+    "bytes": 11933623
+  },
+  "weights/whu/generator.pt": {
+    "sha256": "cc6ec2fa7058b3b0d5cef168b4aa2107e084a59cf47e623b8279624138fbc676",
+    "bytes": 54183058
+  },
+  "weights/whu/reward_calibration.json": {
+    "sha256": "18129b4b4aa85d83c3607008554f0ad255806d79ea24ba91a8f0edee5aa85f92",
+    "bytes": 157
+  },
+  "weights/whu/stage1_verifier.pt": {
+    "sha256": "701d81e155313b0f96ce76ac26b921929c0eb1e644488a42ba3adb85e3c24ad2",
+    "bytes": 11934855
+  },
+  "weights/whu/stage3_adapted.pt": {
+    "sha256": "6faf83b8f007adfc4ae3e6e2ce5584a797378f7dee019242ca192fc4e78e2e38",
+    "bytes": 11933687
+  }
+}

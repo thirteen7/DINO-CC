@@ -1,0 +1,109 @@
+{
+  "dataset": "whu",
+  "counts": {
+    "train": 5947,
+    "val": 743,
+    "test": 744
+  },
+  "no_change_templates": [
+    "there is no difference",
+    "the two scenes seem identical",
+    "the scene is the same as before",
+    "no change has occurred",
+    "almost nothing has changed"
+  ],
+  "stage1_verifier": {
+    "architecture": "Difference-Gated Bi-Temporal Semantic Verifier (DINO-CC)",
+    "trainable_parameters": 2975842,
+    "epochs": 10,
+    "batch_size": 32,
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "dropout": 0.1,
+    "temperature": 1.0,
+    "list_bleu_weight": 0.5,
+    "degradation_weight": 0.4,
+    "selection_split": "val",
+    "warmup_epochs": 1,
+    "schedule": "cosine_to_zero",
+    "grad_clip_norm": 1.0
+  },
+  "stage2_scst": {
+    "epochs": 12,
+    "batch_size": 10,
+    "sample_n": 5,
+    "lr_max": 5e-05,
+    "lr_min": 5e-06,
+    "schedule": "cosine",
+    "grad_clip_value": 0.1,
+    "bleu_weight": 0.45,
+    "beta": 0.15,
+    "seed": 17,
+    "selection_split": "val"
+  },
+  "stage3_adapt": {
+    "epochs": 5,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "temperature": 1.0,
+    "list_bleu_weight": 0.5,
+    "degradation_weight": 0.4,
+    "selection_split": "val",
+    "schedule": "cosine_to_zero",
+    "alpha_grid": [
+      0.0,
+      0.3,
+      0.5,
+      1.0,
+      2.0,
+      3.0,
+      5.0
+    ],
+    "gamma_grid": [
+      0.0,
+      0.05,
+      0.1,
+      0.15
+    ],
+    "selection_rule": "max(CIDEr + 2 * BLEU4) on val over e in {0..5} subject to val Beam-15 Top-1 BLEU-4 floor; adopt e>0 only when strictly improving over e=0",
+    "epochs_range": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "validation_gated": true
+  },
+  "paper_endpoint": {
+    "protocol": "strict_val_locked_gated",
+    "val_locks_sha256": "d337fdc0983d0b11d1088dff0ad6b497f2fd671612d89538884aab4e986f7bcf",
+    "stage1_epoch": 9,
+    "stage1_ce_val_epoch": 9,
+    "generator_epoch": 10,
+    "stage3_epoch": 0,
+    "stage3_val_gate_passed": false,
+    "stage3_delta_val_J": -0.055352,
+    "beta": 0.15,
+    "alpha": 3.0,
+    "gamma": 0.0,
+    "val_bleu4_guard": 76.135448,
+    "reported_metrics": {
+      "BLEU1": 89.06,
+      "BLEU2": 84.67,
+      "BLEU3": 80.77,
+      "BLEU4": 77.85,
+      "METEOR": 49.81,
+      "ROUGE_L": 83.75,
+      "CIDEr": 163.29,
+      "S_m_star": 93.67,
+      "changed_CIDEr": 86.16,
+      "unchanged_CIDEr": 199.12,
+      "FN": 40,
+      "FP": 8,
+      "repeat_rate": 0.0
+    },
+    "prediction_sha256": "93de3a86fe6431f2c7a5bb58a2be96e5284c51c4db7685381ef66535b1ebef82"
+  }
+}

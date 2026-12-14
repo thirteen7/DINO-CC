@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv*/
+outputs/
+runs/
+cache/
+*.tmp
+*.part
+weights/**/*.pt
+tmp/
+.DS_Store
+Thumbs.db

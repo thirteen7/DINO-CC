@@ -1,0 +1,29 @@
+{
+  "dataset": "levir",
+  "protocol": "strict_val_locked",
+  "val_locks_sha256": "7e8de1c0b4e6cdd1cc770f26b9751213e55980227d752f526cd43bab209781cd",
+  "count": 1929,
+  "stage1_epoch": 9,
+  "generator_epoch": 11,
+  "stage3_epoch": 1,
+  "beta": 0.15,
+  "alpha": 5.0,
+  "gamma": 0.1,
+  "prediction_sha256": "e952e7cd6ae6ba72998d9cf89364cfda187193018dafea70a78dcb8a3647920f",
+  "metrics": {
+    "BLEU1": 88.89231338222962,
+    "BLEU2": 81.11824995896315,
+    "BLEU3": 73.77356255729728,
+    "BLEU4": 67.4696778995284,
+    "CIDEr": 148.2941155320193,
+    "changed_CIDEr": 100.0123681553108,
+    "unchanged_CIDEr": 196.52583000989188,
+    "FN": 64,
+    "FP": 32,
+    "mean_length": 8.410057024364956,
+    "adjacent_repetition_rate": 0.0,
+    "METEOR": 41.914000494342204,
+    "ROUGE_L": 77.5340294342061,
+    "S_m_star": 83.802955840024
+  }
+}

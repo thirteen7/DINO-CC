@@ -1,0 +1,7 @@
+{
+  "fit_split": "train",
+  "images": 2048,
+  "mu_train": -0.47874640493343273,
+  "sigma_train": 1.8036536820191393,
+  "formula": "tanh((s - mu_train) / sigma_train)"
+}
